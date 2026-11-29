@@ -39,7 +39,7 @@ goes its own way after a minute and shows he's not connected. Session state is k
 
 Extras for debugging:  GET /status   POST /cmd  (body: a raw command such as "s done")
                        GET /play     POST /play (body: an animation's name, or a clip's: a file in
-                       ~/.desk-buddy/clips made by tools/export_frames.py --clip, sent to him over Wi-Fi)
+                       ~/.desk-buddy/clips made by tools/export_frames.py --clip, sent to him over USB or Wi-Fi)
                        GET /sound    POST /sound (body: on | off | toggle | play <moment>)
                        (play tap_<gag>_<mood> plays a gag's sound, e.g. play tap_shock_idle)
 Install as a login item with tools/install_bridge.sh.
@@ -114,7 +114,7 @@ AFPLAY_LAG = 0.05                       # afplay takes a moment to start making 
 HEARTBEAT_EVERY = 15
 NET_PORT = 4210                                    # the board's command port on Wi-Fi (tools/wifi_setup.py)
 STATE_FILE = os.path.join(HOME, "state.json")     # sessions etc. survive a bridge restart
-CLIPS_DIR = os.path.join(HOME, "clips")           # extra animations sent to him over Wi-Fi when asked for (<name>.clip)
+CLIPS_DIR = os.path.join(HOME, "clips")           # extra animations sent to him (USB or Wi-Fi) when asked for (<name>.clip)
 # Clips he plays unprompted. These tables say what sets one off; a clip that isn't in CLIPS_DIR is
 # skipped. He plays at most one every CLIP_GAP seconds, none at night or at a meeting alarm, and while
 # something needs you only the "waiting" ones. config.json: "auto_clips": false turns all of it off.
@@ -209,6 +209,7 @@ class Device:
     def __init__(self, on_ready, on_line=None):
         self.ser, self.lock, self.on_ready, self.on_line = None, threading.Lock(), on_ready, on_line
         self.link, self._last_err = None, {}
+        self.clip_lock, self._clip_reply = threading.Lock(), None    # one clip upload over USB at a time
         threading.Thread(target=self._run, daemon=True).start()
 
     @property
@@ -255,7 +256,7 @@ class Device:
                     s.write(f"k {read_config().get('lump_token', '')}\n".encode())
                     self.link = "wifi"
                 else:
-                    s = serial.Serial(); s.port, s.baudrate, s.timeout = p, 115200, 0.3
+                    s = serial.Serial(); s.port, s.baudrate, s.timeout = p, 921600, 0.3
                     s.dtr = False; s.rts = False      # don't reset the board when opening
                     s.open()
                     self.link = "usb"
@@ -300,6 +301,8 @@ class Device:
                         self._call(self.on_line, text)
                     elif text == "err pairing":
                         log.info("the board refused our pairing token: run tools/wifi_setup.py again")
+                    elif text.startswith(("ok clip ", "err clip ")) and self._clip_reply:
+                        self._clip_reply[1] = text; self._clip_reply[0].set()
             except Exception as e:
                 self._drop(f"{self.link or 'link'} lost: {e}")
 
@@ -319,6 +322,32 @@ class Device:
                 return True
             except Exception as e:
                 log.info("write failed: %s", e); return False
+
+    def send_clip_usb(self, name, data, tap=False, timeout=None):
+        """Give the board a clip over the USB cable ("C" command, then the raw bytes). Returns "" when he
+        took it, otherwise why not. At 921600 baud a 60 kB clip takes under a second."""
+        import zlib
+        with self.clip_lock:
+            if self.link != "usb":
+                return "not on USB"
+            done = threading.Event()
+            self._clip_reply = [done, None]
+            try:
+                with self.lock:          # nothing else may land in the middle of the bytes
+                    if not self.ser:
+                        return "not connected"
+                    self.ser.write(f"C {len(data)} {zlib.crc32(data):08x} {1 if tap else 0} {name}\n".encode())
+                    self.ser.flush()
+                    time.sleep(0.05)     # let him set up the buffer before the bytes arrive
+                    self.ser.write(data); self.ser.flush()
+                if not done.wait(timeout or 5 + len(data) / 8000):
+                    return "no answer"
+                reply = self._clip_reply[1]
+                return "" if reply.startswith("ok clip ") else reply[len("err clip "):]
+            except Exception as e:
+                return f"write failed: {e}"
+            finally:
+                self._clip_reply = None
 
 
 class Calendar:
@@ -1332,10 +1361,22 @@ class Buddy:
                 break
 
     def send_clip(self, name, tap=False):
-        """Give the board a clip over Wi-Fi (it keeps clips in RAM, so again after it restarts or the file changes)."""
+        """Give the board a clip over the USB cable if that's how he's linked, otherwise over Wi-Fi
+        (it keeps clips in RAM, so again after it restarts or the file changes)."""
         path = os.path.join(CLIPS_DIR, name + ".clip")
         stamp = os.path.getmtime(path)
         if self.clips_sent.get(name) == stamp:
+            return True
+        if getattr(self.dev, "link", None) == "usb":
+            with open(path, "rb") as f:
+                data = f.read()
+            t0 = time.time()
+            why = self.dev.send_clip_usb(name, data, tap)
+            if why:
+                log.info("clip %s not sent over USB: %s", name, why)
+                return False
+            self.clips_sent[name] = stamp
+            log.info("clip %s sent over USB: %d bytes in %.1f s", name, len(data), time.time() - t0)
             return True
         cfg = read_config()
         try:

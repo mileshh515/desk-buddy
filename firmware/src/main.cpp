@@ -8,7 +8,7 @@
 // Moods loop (idle, working, alert, done, waiting, longhaul, night). Changing mood always plays
 // the hand-drawn transition; events (fidgets, oops, hello, tap) play once and return to their mood.
 //
-// Serial protocol (115200, newline-terminated), answered with "ok ..." or "err ...":
+// Serial protocol (921600, newline-terminated), answered with "ok ..." or "err ...":
 //   s <mood>          head to a mood: idle working alert done waiting longhaul night
 //   s demo            showcase every mood and event on a loop
 //   e <event>         play an event: fidget_toss fidget_twitch fidget_bubble oops hello tap
@@ -29,6 +29,8 @@
 //   w <ssid>\t<password>\t<token>\t<tz>   save Wi-Fi details (USB only; tools/wifi_setup.py
 //                     sends this so the password never passes through the bridge or its log),
 //                     then restart. "w" alone forgets them.
+//   C <size> <crc32 hex> <tap 0|1> <name>   a clip over USB (the same file POST /clip takes), followed by
+//                     exactly <size> raw bytes; answered "ok clip <name>" or "err clip <why>". USB only.
 // The board prints "tap" when the glass is tapped (and giggles itself when that makes sense).
 // It prints "gag tap_<gag>_<mood>" the moment a gag starts playing (the bridge plays its sound in step).
 //
@@ -526,6 +528,8 @@ static void reply() {
 }
 static void setWifi(String a);
 static void wifiReport();
+static void usbClipBegin(String a);            // below, with the clip upload over USB
+static String addClip(uint8_t* buf, size_t size, String name, bool tap);   // with the Wi-Fi clip upload
 static void handleLine(String ln, bool fromNet = false) {
   ln.trim(); if (!ln.length()) return;
   if (fromNet && !netAuthed) {                 // a network client must pair first
@@ -576,12 +580,56 @@ static void handleLine(String ln, bool fromNet = false) {
   }
   if (cmd == 'X') { tapPending = true; return; }     // pretend the glass was tapped (for testing)
   if (cmd == 'p') { prepMode = arg.toInt() != 0; say("ok prep=%d", prepMode ? 1 : 0); return; }   // meeting countdown running?
+  if (cmd == 'C') { if (fromNet) say("err clip C is USB only (use POST /clip)"); else usbClipBegin(arg); return; }
   if (cmd == '?') return reply();
   say("err unknown command");
 }
+
+// ---------- clips over USB ----------
+// The same clip files POST /clip takes, for when he has no Wi-Fi:
+//   C <size> <crc32 hex> <tap 0|1> <name>     then exactly <size> raw bytes
+// answered "ok clip <name>" once it's added, or "err clip <why>". The bytes go straight into a buffer
+// (the line reader is bypassed until they're all in), and a transfer that stalls for 3 s is dropped
+// so the line protocol can't get stuck.
+static uint8_t* usbClip = nullptr; static size_t usbClipSize = 0, usbClipAt = 0;
+static uint32_t usbClipCrc = 0, usbClipLast = 0; static bool usbClipTap = false; static String usbClipName;
+static uint32_t crc32(const uint8_t* p, size_t n) {
+  uint32_t c = 0xFFFFFFFFu;
+  while (n--) { c ^= *p++; for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1))); }
+  return ~c;
+}
+static void usbClipBegin(String a) {
+  unsigned long size = 0, crc = 0; int tap = 0; char name[48] = "";
+  if (usbClip) { free(usbClip); usbClip = nullptr; }
+  if (sscanf(a.c_str(), "%lu %lx %d %47s", &size, &crc, &tap, name) != 4) { say("err clip usage: C <size> <crc32> <tap> <name>"); return; }
+  if (!A.ok) { say("err clip he has no drawings to add it to"); return; }
+  if (!size || size > 2 * 1024 * 1024) { say("err clip size over 2 MB"); return; }
+  usbClip = (uint8_t*)heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!usbClip) { say("err clip out of memory"); return; }
+  usbClipSize = size; usbClipAt = 0; usbClipCrc = crc; usbClipTap = tap != 0; usbClipName = name; usbClipLast = millis();
+}
+static void usbClipEnd() {
+  uint8_t* buf = usbClip; usbClip = nullptr;
+  if (crc32(buf, usbClipSize) != usbClipCrc) { free(buf); say("err clip %s checksum", usbClipName.c_str()); return; }
+  String e = addClip(buf, usbClipSize, usbClipName, usbClipTap);      // keeps buf on success
+  if (e.length()) { free(buf); say("err clip %s %s", usbClipName.c_str(), e.c_str()); }
+  else say("ok clip %s", usbClipName.c_str());
+}
 static void pollSerial() {
   static String buf;
-  while (Serial.available()) { char ch = Serial.read(); if (ch == '\n' || ch == '\r') { if (buf.length()) handleLine(buf); buf = ""; } else if (buf.length() < 240) buf += ch; }
+  while (Serial.available()) {
+    if (usbClip) {                              // mid-clip: raw bytes, not lines
+      size_t n = Serial.read(usbClip + usbClipAt, min((size_t)Serial.available(), usbClipSize - usbClipAt));
+      usbClipAt += n; usbClipLast = millis();
+      if (usbClipAt == usbClipSize) usbClipEnd();
+      continue;
+    }
+    char ch = Serial.read(); if (ch == '\n' || ch == '\r') { if (buf.length()) handleLine(buf); buf = ""; } else if (buf.length() < 240) buf += ch;
+  }
+  if (usbClip && millis() - usbClipLast > 3000) {
+    free(usbClip); usbClip = nullptr;
+    say("err clip %s timed out after %u of %u bytes", usbClipName.c_str(), (unsigned)usbClipAt, (unsigned)usbClipSize);
+  }
 }
 
 // ---------- Wi-Fi ----------
@@ -815,7 +863,8 @@ static void webBegin() {
 }
 
 void setup() {
-  Serial.begin(115200);
+  Serial.setRxBufferSize(16384);                // room for a clip arriving over USB while he draws
+  Serial.begin(921600);
   pinMode(PIN_BL, OUTPUT); analogWrite(PIN_BL, BL_DAY);
   tft.init(); tft.setRotation(PRISM_MIRROR ? 4 : 0); tft.fillScreen(TFT_BLACK);
   fb.setColorDepth(16); fb.setPsram(false);

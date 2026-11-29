@@ -36,7 +36,21 @@ cd desk-buddy
 1. **Flash the display.** Plug it in and run `tools/flash.sh`. The script paces the upload because this board’s USB-serial chip can drop bytes during a standard PlatformIO upload on macOS.
 2. **Install the Mac bridge.** Run `tools/install_bridge.sh`. It installs the bridge and a helper under `~/.desk-buddy`. If you use the Claude desktop app, allow `deskbuddy-appwatch` under **System Settings → Privacy & Security → Accessibility** so it can read Chat and Cowork status.
 3. **Connect Claude Code.** Run `python3 tools/install_hooks.py`. This backs up `~/.claude/settings.json`, keeps your existing hooks, and adds the session hooks and usage status line. Start a Claude Code session and Lump should wake up.
-4. **Set up Wi-Fi if you want clips or wireless updates.** Leave the USB cable connected and run `~/.desk-buddy/venv/bin/python tools/wifi_setup.py`. Use a 2.4 GHz network. The script sends the password directly to the board over USB. Once Lump shows up as `lump.local`, you can power him from a USB charger or a monitor port and update him with `python3 tools/ota.py`.
+4. **Set up Wi-Fi if you want wireless clips or updates.** Clips also work over the USB cable. Leave the USB cable connected and run `~/.desk-buddy/venv/bin/python tools/wifi_setup.py`. Use a 2.4 GHz network. The script sends the password directly to the board over USB. Once Lump shows up as `lump.local`, you can power him from a USB charger or a monitor port and update him with `python3 tools/ota.py`.
+
+### On Windows
+
+Same board and firmware. You need Python 3 and Git for Windows, because Claude Code runs hooks through Git Bash. PlatformIO and esptool go into `%USERPROFILE%\.desk-buddy\venv`. Run these in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\install_bridge.ps1   # venv, sounds, "DeskBuddy Bridge" logon task
+powershell -ExecutionPolicy Bypass -File toolslash.ps1            # finds the board by its USB ids; -NoArt, -Port COM7, -Paced
+%USERPROFILE%\.desk-buddy\venv\Scripts\python tools\install_hooks.py
+```
+
+The Windows CH343 driver accepts normal full-speed esptool writes, so flashing takes about a minute. Clips go to the board over the USB cable, so Wi-Fi is optional. Sounds play through `winsound`. Focus and "unread" tracking read the Windows Claude app's own logs and session files in `%LOCALAPPDATA%\Claude-Data`. These parts are not ported yet: the app watcher (so Chat and Cowork don't move him, but Claude Code does), the Mac menu-bar Lump, and `wifi_setup.py`.
+
+To bake clips on Windows, `tools/export_frames.py` uses Chrome or Edge. It also needs a C++ compiler: clang++, g++, or Zig's (`pip install ziglang` into the venv).
 
 ### Calendar, Slack, and sound
 
@@ -76,7 +90,7 @@ python3 tools/export_frames.py --clip all
 curl -X POST --data coffee 127.0.0.1:47823/play
 ```
 
-GIF export needs ffmpeg. Clips need Wi-Fi and an awake Mac. The display can keep up to 32 clips in memory until it restarts. The bridge can also play clips automatically when Claude finishes, runs tests, needs an answer, or sits idle.
+GIF export needs ffmpeg. Clips go over the USB cable when Lump is plugged into the computer running the bridge (about 1 s for a 60 kB clip), and over Wi-Fi otherwise. Either way, the computer must be awake. The display can keep up to 32 clips in memory until it restarts. The bridge can also play clips automatically when Claude finishes, runs tests, needs an answer, or sits idle.
 
 ## How the drawing works
 

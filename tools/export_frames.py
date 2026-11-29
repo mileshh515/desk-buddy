@@ -40,7 +40,23 @@ OUT = os.path.join(ROOT, "firmware", "data", "lump.bin")
 KIT = os.path.join(DESIGN, "clip_kit.js")          # props and helpers every clip script may use
 CLIPS = os.path.expanduser("~/.desk-buddy/clips")
 CHROME = os.environ.get("CHROME") or next((p for p in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", shutil.which("google-chrome"),
-                                                        shutil.which("chromium")) if p and os.path.exists(p)), "google-chrome")
+                                                        shutil.which("chromium"),
+                                                        # Windows: Chrome, or Edge (the same engine) if there's no Chrome
+                                                        *(os.path.join(os.environ.get(v, ""), *a) for v in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")
+                                                          for a in (("Google", "Chrome", "Application", "chrome.exe"), ("Microsoft", "Edge", "Application", "msedge.exe"))))
+                                    if p and os.path.exists(p)), "google-chrome")
+
+
+def cxx():
+    """A C++ compiler for tools/vec_check.cpp: clang++, g++, or Zig's (pip install ziglang; handy on Windows)."""
+    for c in ("clang++", "g++"):
+        if shutil.which(c):
+            return [c]
+    try:
+        import ziglang  # noqa: F401
+        return [sys.executable, "-m", "ziglang", "c++"]
+    except ImportError:
+        sys.exit("no C++ compiler: install clang (or g++), or run: pip install ziglang")
 PIXELS = 240 * 240 * 4
 MAX_SEQS = 750                    # sequences the board has room for in lump.bin (MAX_SEQ in firmware/src/main.cpp)
 MAX_MEAN, MAX_FAR = 2.0, 300      # an instruction frame may differ from the browser's by this much: mean % of full
@@ -200,10 +216,10 @@ def encode(calls):
 
 def check(frames):
     """How well vec.h redraws each (instructions, rgba): a list of (mean % difference, far pixels, overflowed)."""
-    exe = os.path.join(tempfile.gettempdir(), "lump_vec_check")
+    exe = os.path.join(tempfile.gettempdir(), "lump_vec_check" + (".exe" if sys.platform == "win32" else ""))
     src = os.path.join(ROOT, "tools", "vec_check.cpp"); hdr = os.path.join(ROOT, "firmware", "src", "vec.h")
     if not os.path.exists(exe) or os.path.getmtime(exe) < max(os.path.getmtime(src), os.path.getmtime(hdr)):
-        subprocess.run(["clang++", "-O2", "-std=c++17", "-I", os.path.dirname(hdr), src, "-o", exe], check=True)
+        subprocess.run([*cxx(), "-O2", "-std=c++17", "-I", os.path.dirname(hdr), src, "-o", exe], check=True)
     feed = b"".join(struct.pack("<I", len(v)) + v + rgba for v, rgba in frames)
     res = subprocess.run([exe], input=feed, capture_output=True, check=True).stdout.decode().split("\n")
     return [(float(a), int(b), c == "1") for a, b, c in (line.split() for line in res if line)]
@@ -375,7 +391,7 @@ class H(http.server.SimpleHTTPRequestHandler):
 def headless(config, scripts=()):
     """Run the export in headless Chrome (after any clip scripts) and wait for it to finish."""
     report = "<script>addEventListener('error', e => fetch('/error', { method: 'POST', body: e.message + ' (line ' + e.lineno + ')' }));</script>"
-    page = open(os.path.join(DESIGN, "lump.html")).read() + report + "".join(f"<script>{open(p).read()}</script>" for p in scripts)
+    page = open(os.path.join(DESIGN, "lump.html"), encoding="utf-8").read() + report + "".join(f"<script>{open(p, encoding='utf-8').read()}</script>" for p in scripts)
     H.page = (page + f"<script>window.__lumpExport = {json.dumps(config)};{EXPORT_JS}</script>").encode()
     done.clear(); result.clear()
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
@@ -406,11 +422,16 @@ if __name__ == "__main__":
         source = lambda n: os.path.join(DESIGN, "clips", n + ".js")
         names = sorted(os.path.basename(p)[:-3] for p in glob.glob(source("*"))) if args.clip == "all" else [args.clip]
         for name in names:
-            config = {"define": json.load(open(args.define)) if args.define else {}, "only": [name]}
+            config = {"define": json.load(open(args.define, encoding="utf-8")) if args.define else {}, "only": [name]}
             out_path = args.out or os.path.join(CLIPS, name + ".clip")
             if args.sheet or args.gif: config["tint"] = "#FF7A45"; out_path = args.sheet or args.gif; finish = sheet if args.sheet else gif
             clip_name = name
-            headless(config, [KIT, source(name)] if os.path.exists(source(name)) else [])
+            for attempt in range(3 if len(names) > 1 else 1):   # 'all': a flaky Chrome run gets a retry, and one bad clip doesn't stop the rest
+                try:
+                    headless(config, [KIT, source(name)] if os.path.exists(source(name)) else []); break
+                except SystemExit as e:
+                    if len(names) == 1: raise
+                    print(f"{name}: {e} (try {attempt + 1} of 3)", file=sys.stderr, flush=True)
     elif args.bake:
         if args.out: out_path = args.out
         headless({})
