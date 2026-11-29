@@ -50,20 +50,28 @@ looks up at you from the desk. The angle is `TILT` in the script, and 15–25° 
 | File | What it is |
 |---|---|
 | `shell_body.stl` | The body and plinth in one piece. Print it as it stands, plinth on the bed, supports off. The roof over the board inside is a short sloped bridge; it's hidden and has 1 mm of headroom. |
-| `shell_cover.stl` | The back plate. Print it flat with the counterbores facing up. |
+| `shell_cover.stl` | The back plate. Print it flat with the four snap arms pointing up (counterbores on the bed), supports off. |
 
-You also need eight **M2 socket-head screws**:
-- four M2×4 or M2×5, through the cover into the board's brass standoffs,
-- four M2×6, through the cover's corners. They self-tap into the shell: the bottom two into blocks on the floor,
-  the top two into the roof, nearer the middle.
+You also need four **M2×4 or M2×5 socket-head screws**, through the cover into the board's brass standoffs.
+
+The cover snaps in. It has four arms on its inside face, two below the board and two above it. As it goes in,
+they flex inward, then their barbs click into grooves in the side walls. The grooves stop a touch short, so the
+arms stay slightly bent and pull the cover in tight.
 
 Assembly:
 1. Screw the board to the cover, screen facing away from the cover's counterbores.
 2. Thread the cable's far end down through the hole in his floor and out under the plinth, then lay it in the
    channel to the back.
 3. Plug the USB-C end into the board.
-4. Lower the cover straight into its rebate, so the glass drops into its pocket behind the window.
-5. Put in the four corner screws. Snug is enough: they're cutting their own thread in plastic.
+4. Push the cover straight in until all four arms click. The glass drops into its pocket behind the window.
+
+To take the cover off, put a small flat screwdriver in the notch under its bottom edge and lever. The barbs'
+back faces are 45°, so a firm pull lets them go.
+
+If the snap is too stiff or too loose, change these in `lump_shell.py`:
+- `BARB` (0.6 mm) is how far the barbs stick out. Smaller makes it easier to snap in and easier to pull off.
+- `ARM_T` (1.2 mm) is the arms' thickness. Thinner makes them bend more easily.
+- `PRELOAD` (0.1 mm) is how hard the cover is pulled in once it's seated.
 
 Before printing, check the numbers marked `*` at the top of `lump_shell.py` with calipers: the standoff spacing,
 the glass size, and where the USB-C port sits along the bottom edge.
