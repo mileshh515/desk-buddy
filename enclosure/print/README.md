@@ -40,7 +40,7 @@ looks up at you from the desk. The angle is `TILT` in the script, and 15–25° 
 - **Inside:** the screen sits near the top. Below it there's a hollow for the USB-C plug, which goes into the
   port on his bottom edge. The cable runs 40 mm straight down from the board before it meets the plinth and has
   to bend. That's `CABLE_STRAIGHT` in the script, and the hollow is sized from it. For a stiffer or softer
-  cable, change it: each extra millimetre makes him about a millimetre taller. At 40 mm he's 85 mm tall.
+  cable, change it: each extra millimetre makes him about a millimetre taller. At 40 mm he's 81 mm tall.
 - **Cable:** it drops through a 12.5 × 7.5 mm hole in his foot and the plinth, which a USB-C plug fits through,
   then runs out the back in a channel under the plinth, so he still sits flat.
 - **Plinth:** it reaches 20 mm behind him, so the lean can't tip him over.
@@ -50,23 +50,25 @@ looks up at you from the desk. The angle is `TILT` in the script, and 15–25° 
 | File | What it is |
 |---|---|
 | `shell_body.stl` | The body and plinth in one piece. Print it as it stands, plinth on the bed, supports off. The roof over the board inside is a short sloped bridge; it's hidden and has 1 mm of headroom. |
-| `shell_cover.stl` | The back plate. Print it flat with the four snap arms pointing up (counterbores on the bed), supports off. |
+| `shell_cover.stl` | The back plate. Print it flat with the two snap arms pointing up (counterbores on the bed), supports off. The hook tab along its top edge is a 1.2 mm overhang, which prints fine without support. |
 
 You also need four **M2×4 or M2×5 socket-head screws**, through the cover into the board's brass standoffs.
 
-The cover snaps in. It has four arms on its inside face, two below the board and two above it. As it goes in,
-they flex inward, then their barbs click into grooves in the side walls. The grooves stop a touch short, so the
-arms stay slightly bent and pull the cover in tight.
+The cover hooks in at the top and snaps in at the bottom. A tab along its top edge hooks into a slot under the
+roof. Two arms on its inside, near the bottom, have barbs that click into grooves in the side walls. The grooves
+stop a touch short, so the arms stay slightly bent and pull the cover in tight. The cover's top back edge and
+the roof lip's front corner are bevelled, so the cover can swing in under the lip.
 
 Assembly:
 1. Screw the board to the cover, screen facing away from the cover's counterbores.
 2. Thread the cable's far end down through the hole in his floor and out under the plinth, then lay it in the
    channel to the back.
 3. Plug the USB-C end into the board.
-4. Push the cover straight in until all four arms click. The glass drops into its pocket behind the window.
+4. With the cover tilted out at the bottom (about 20°), push its top tab up into the slot under the roof.
+5. Swing the bottom in until both arms click. The glass drops into its pocket behind the window.
 
 To take the cover off, put a small flat screwdriver in the notch under its bottom edge and lever. The barbs'
-back faces are 45°, so a firm pull lets them go.
+back faces are 45°, so a firm pull lets them go. Then swing the bottom out and unhook the top.
 
 If the snap is too stiff or too loose, change these in `lump_shell.py`:
 - `BARB` (0.6 mm) is how far the barbs stick out. Smaller makes it easier to snap in and easier to pull off.

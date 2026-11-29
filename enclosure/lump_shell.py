@@ -8,9 +8,10 @@ Two printed parts:
          window's top edge is bevelled so it prints cleanly at the lean.
   cover  the back plate. Print it flat with its snap arms pointing up (counterbores on the bed), supports off.
          Four M2 socket-head screws (M2x4 or M2x5) go through it into the board's brass standoffs, so the board
-         and cover go in as one. Then the cover snaps in: four arms on its inside, two below the board and two
-         above it, have barbs that click into grooves in the side walls. To take it off, put a small flat
-         screwdriver in the notch under its bottom edge and lever.
+         and cover go in as one. A tab along the cover's top edge hooks into a slot under the roof; swing the
+         cover's bottom in and two arms on its inside click barbs into grooves in the side walls. The cover's top
+         back edge is bevelled so it can swing under the roof's lip. To take it off, put a small flat screwdriver
+         in the notch under its bottom edge and lever.
 
 Run with CadQuery (pip install cadquery; Python 3.10-3.12):
     python enclosure/lump_shell.py            # writes enclosure/print/shell_*.stl and enclosure/lump_shell.step
@@ -38,7 +39,7 @@ USB_X = 0.0                         # USB-C port centre along the bottom edge, f
 # --- the shell ---------------------------------------------------------------------------------------
 CL = 0.3            # fit clearance around the board and glass
 WALL = 2.4          # side walls
-ROOF = 2.5          # solid roof above the cover's top edge
+ROOF = 3.3          # roof above the cover's top edge; it holds the slot for the cover's hook
 HEADROOM = 1.0      # extra room over the board's top edge (the roof above it is a sloped bridge)
 FRONT = 2.2         # front wall; the window is cut through it
 RECESS = 1.0        # how deep the glass sits into the front wall
@@ -53,8 +54,11 @@ PLUG_W, PLUG_D = 12.5, 7.5   # hole down through his foot and the plinth, big en
 CABLE = 5.0         # cable channel width under the plinth (most USB-C cables are 3.5-4.5 mm thick)
 ROUND = 3.0         # outer corner radius
 LEDGE, LEDGE_D = 2.5, 4.0   # ledges under the board's bottom corners: how far in from the walls, how deep from the front
-# snap arms on the cover's inside face, running forward along the side walls. Their barbs click into grooves in
-# the walls. A longer or thinner arm is easier to snap in; a bigger barb holds harder.
+HOOK_H, HOOK_T = 1.2, 1.4   # the tab on the cover's top edge: how far it reaches up into the roof, and how thick
+HOOK_PLAY = 0.5     # room behind the tab in its slot, so it can tip as the cover swings in
+BEVEL = 1.8         # how far the cover's top back edge is bevelled down, so it clears the roof's lip as it swings
+# snap arms on the cover's inside face near the bottom, running forward along the side walls. Their barbs click
+# into grooves in the walls. A longer or thinner arm is easier to snap in; a bigger barb holds harder.
 ARM_L, ARM_T, ARM_W = 8.0, 1.2, 5.0   # arm length (out from the cover), thickness (it flexes this way), width
 BARB = 0.6          # how far the barb sticks out past the arm
 RAMP = 1.5          # length of the barb's lead-in slope (the back face is 45 degrees, so a firm pull releases it)
@@ -76,11 +80,10 @@ t = math.radians(TILT)
 # the floor, and on through the foot (which is longer there because he leans back) to the top of the plinth
 PLUG_ROOM = CABLE_STRAIGHT - FLOOR - (D - (FRONT + cav_d / 2)) * math.tan(t)
 board_z0 = z0 + FLOOR + PLUG_ROOM            # bottom edge of the board (before leaning)
-cav_top = board_z0 + BZ + HEADROOM + ARM_W + 0.6   # underside of the roof: room above the board for the top arms
+cav_top = board_z0 + BZ + HEADROOM          # underside of the roof
 z_reb = cav_top + LIP                        # top of the cover's rebate
 H_body = z_reb + ROOF - z0
-arm_zs = (z0 + FLOOR + 0.3 + ARM_W / 2,      # centres of the snap arms: just above the floor ...
-          cav_top - 0.3 - ARM_W / 2)         # ... and just under the roof, above the board
+arm_zs = (z0 + FLOOR + 1.3 + ARM_W / 2,)     # centres of the snap arms: clear of the floor as the cover swings in
 arm_out = BX / 2 - ARM_GAP                   # the arms' outer faces, from the middle
 board_zc = board_z0 + BZ / 2
 y_cover = D - COVER                          # inner face of the cover
@@ -107,6 +110,14 @@ def body_upright():
     # inside: board cavity and plug hollow, open at the back (the cover closes it)
     b = b.cut(box(-BX / 2, BX / 2, FRONT, D + 1, z0 + FLOOR, cav_top))
     b = b.cut(box(-BX / 2 - LIP, BX / 2 + LIP, y_cover, D + 1, z0 + FLOOR - LIP, z_reb))
+    # slot under the roof for the cover's top tab (the tab sits on the cover's inner half, so the roof's back lip
+    # holds it)
+    hw = BX / 2 + LIP - 2
+    b = b.cut(box(-hw, hw, y_cover - 0.2, y_cover + HOOK_T + HOOK_PLAY, z_reb - 0.01, z_reb + HOOK_H + 0.3))
+    # and bevel the lip's lower front corner, so the cover's top edge rides under it as it swings in
+    ly = y_cover + HOOK_T + HOOK_PLAY
+    b = b.cut(cq.Workplane("YZ", origin=(-W, 0, 0)).polyline([(ly - 0.01, z_reb - 0.01), (ly + 1.0, z_reb - 0.01),
+                                                                (ly - 0.01, z_reb + 1.0)]).close().extrude(2 * W))
     # grooves in the side walls for the cover's snap arms. The barb's 45-degree back face catches on the groove's
     # back edge, which sits a touch short of where the barb would rest, so the arm stays slightly bent and holds
     # the cover in tight. (Where the back face crosses the wall: BARB - ARM_GAP behind the peak.)
@@ -159,6 +170,14 @@ def cover():
     by = board_zc - cz_mid
     pts = [(sx * hx, by + sz * hz) for sx in (-1, 1) for sz in (-1, 1)]       # into the board's standoffs
     c = c.faces(">Z").workplane(origin=(0, 0, COVER / 2)).pushPoints(pts).cboreHole(2.4, 4.3, 2.1)
+    # tab along the top edge, on the inner half, that hooks into the slot under the roof
+    tw = cw / 2 - 2
+    c = c.union(box(-tw, tw, ch / 2 - 0.5, ch / 2 + HOOK_H, -COVER / 2, -COVER / 2 + HOOK_T))
+    # bevel the top back edge (behind the tab), so it swings in under the roof's lip
+    bev = (cq.Workplane("YZ", origin=(-cw, 0, 0))
+           .polyline([(ch / 2 + 0.01, -COVER / 2 + HOOK_T), (ch / 2 + 0.01, COVER / 2 + 0.01),
+                      (ch / 2 - BEVEL, COVER / 2 + 0.01)]).close().extrude(2 * cw))
+    c = c.cut(bev)
     # snap arms, sticking out of the inside face (-z) along the side walls, barbs facing out. Printed arms-up, the
     # barb's 45-degree back face is the only overhang.
     zi, tip = -COVER / 2, -COVER / 2 - ARM_L
