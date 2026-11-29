@@ -40,8 +40,9 @@ looks up at you from the desk. The angle is `TILT` in the script, and 15–25° 
 - **Inside:** the screen sits near the top. Below it there's a hollow for the USB-C plug, which goes into the
   port on his bottom edge. The cable runs 40 mm straight down from the board before it meets the plinth and has
   to bend. That's `CABLE_STRAIGHT` in the script, and the hollow is sized from it. For a stiffer or softer
-  cable, change it: each extra millimetre makes him about a millimetre taller. At 40 mm he's 81 mm tall.
-- **Cable:** it drops through his foot and runs out the back in a channel under the plinth, so he still sits flat.
+  cable, change it: each extra millimetre makes him about a millimetre taller. At 40 mm he's 85 mm tall.
+- **Cable:** it drops through a 12.5 × 7.5 mm hole in his foot and the plinth, which a USB-C plug fits through,
+  then runs out the back in a channel under the plinth, so he still sits flat.
 - **Plinth:** it reaches 20 mm behind him, so the lean can't tip him over.
 - **Files:** the model is a CadQuery script (`pip install cadquery`, Python 3.10–3.12). It writes these STLs and
   `../lump_shell.step`, which opens in Fusion as solid bodies you can edit.
@@ -51,21 +52,18 @@ looks up at you from the desk. The angle is `TILT` in the script, and 15–25° 
 | `shell_body.stl` | The body and plinth in one piece. Print it as it stands, plinth on the bed, supports off. The roof over the board inside is a short sloped bridge; it's hidden and has 1 mm of headroom. |
 | `shell_cover.stl` | The back plate. Print it flat with the counterbores facing up. |
 
-You also need six **M2 socket-head screws**:
+You also need eight **M2 socket-head screws**:
 - four M2×4 or M2×5, through the cover into the board's brass standoffs,
-- two M2×6, through the cover's bottom corners. They self-tap into blocks in the shell.
-
-The board screws to the cover, and the cover holds itself in the shell: a tab along its top edge hooks under the
-roof, and the two bottom screws pull it in.
+- four M2×6, through the cover's corners. They self-tap into the shell: the bottom two into blocks on the floor,
+  the top two into the roof, nearer the middle.
 
 Assembly:
 1. Screw the board to the cover, screen facing away from the cover's counterbores.
-2. Plug the USB-C cable into the board.
-3. With the shell lying face down, lay the cable down the slot in his floor and press it into the channel
-   under the plinth.
-4. Hook the cover's top tab into the slot under the roof. Swing the cover down so the glass drops into its
-   pocket behind the window.
-5. Put in the two bottom screws. Snug is enough: they're cutting their own thread in plastic.
+2. Thread the cable's far end down through the hole in his floor and out under the plinth, then lay it in the
+   channel to the back.
+3. Plug the USB-C end into the board.
+4. Lower the cover straight into its rebate, so the glass drops into its pocket behind the window.
+5. Put in the four corner screws. Snug is enough: they're cutting their own thread in plastic.
 
 Before printing, check the numbers marked `*` at the top of `lump_shell.py` with calipers: the standoff spacing,
 the glass size, and where the USB-C port sits along the bottom edge.

@@ -1,15 +1,14 @@
 """Lump's shell for the bare Waveshare ESP32-S3-LCD-1.3 (no prism): a raised block leaning back so his face looks up
-at you from the desk, with a hollow below the board for the USB-C plug and the cable dropping through the floor
-and out the back under the plinth.
+at you from the desk, with a hollow below the board for the USB-C plug, and a hole down through his foot and the plinth
+(wide enough to thread a USB-C plug through) into a channel that takes the cable out the back.
 
 Two printed parts:
   shell  the body and plinth in one piece. Print it as it stands, plinth on the bed, supports off. The roof
          inside over the board is a short sloped bridge (hidden; it has a millimetre of headroom), and the
          window's top edge is bevelled so it prints cleanly at the lean.
   cover  the back plate. Print it flat, counterbores up. Four M2 socket-head screws (M2x4 or M2x5) go through
-         it into the board's brass standoffs, so the board and cover go in as one. A tab along the cover's top
-         edge hooks into a slot under the roof, and two more M2 screws (M2x6) at the bottom corners self-tap
-         into blocks in the shell, holding the cover (and with it the board) in.
+         it into the board's brass standoffs, so the board and cover go in as one. Four more (M2x6) at its corners
+         self-tap into the shell: two into blocks on the floor, two into the roof. The cover drops straight in.
 
 Run with CadQuery (pip install cadquery; Python 3.10-3.12):
     python enclosure/lump_shell.py            # writes enclosure/print/shell_*.stl and enclosure/lump_shell.step
@@ -37,7 +36,7 @@ USB_X = 0.0                         # USB-C port centre along the bottom edge, f
 # --- the shell ---------------------------------------------------------------------------------------
 CL = 0.3            # fit clearance around the board and glass
 WALL = 2.4          # side walls
-TOP = 4.5           # roof over the board; thick enough to take the cover's hook
+ROOF = 2.5          # solid roof above the cover's top edge
 HEADROOM = 1.0      # extra room over the board's top edge (the roof above it is a sloped bridge)
 FRONT = 2.2         # front wall; the window is cut through it
 RECESS = 1.0        # how deep the glass sits into the front wall
@@ -48,11 +47,11 @@ CABLE_STRAIGHT = 40.0   # how far the cable runs straight down from the board's 
 FLOOR = 2.0
 PLINTH_W, PLINTH_H = 42.0, 8.0         # tall enough for the cable channel underneath, with a 2.5 mm roof
 PLINTH_FRONT, PLINTH_BACK = 4.0, 20.0   # how far the plinth reaches in front of and behind his foot
-CABLE = 5.0         # cable channel width (most USB-C cables are 3.5-4.5 mm thick)
+PLUG_W, PLUG_D = 12.5, 7.5   # hole down through his foot and the plinth, big enough to pass a USB-C plug through
+CABLE = 5.0         # cable channel width under the plinth (most USB-C cables are 3.5-4.5 mm thick)
 ROUND = 3.0         # outer corner radius
 LEDGE, LEDGE_D = 2.5, 4.0   # ledges under the board's bottom corners: how far in from the walls, how deep from the front
-HOOK_H, HOOK_T = 1.2, 1.4   # the cover's top tab: how far it reaches up into the roof, and how thick it is
-BLOCK = 5.0         # the square blocks in the bottom corners that the cover's lower screws bite into
+BLOCK = 5.0         # the cover's screws bite into square blocks on the floor, and into the roof, this far in
 PILOT = 1.7         # their pilot holes: an M2 screw self-taps into plastic at 1.6-1.8 mm
 
 BX, BZ = PCB_W + 2 * CL, PCB_H + 2 * CL
@@ -69,16 +68,19 @@ t = math.radians(TILT)
 # the floor, and on through the foot (which is longer there because he leans back) to the top of the plinth
 PLUG_ROOM = CABLE_STRAIGHT - FLOOR - (D - (FRONT + cav_d / 2)) * math.tan(t)
 board_z0 = z0 + FLOOR + PLUG_ROOM            # bottom edge of the board (before leaning)
-H_body = FLOOR + PLUG_ROOM + BZ + HEADROOM + TOP
-z_reb = board_z0 + BZ + HEADROOM + LIP       # top of the cover's rebate
+cav_top = board_z0 + BZ + HEADROOM          # underside of the roof
+z_reb = cav_top + BLOCK + LIP                # top of the cover's rebate: the cover reaches up over the roof's back
+H_body = z_reb + ROOF - z0
 block_z = z0 + FLOOR + BLOCK / 2             # height of the lower cover screws
-block_x = BX / 2 - BLOCK / 2                 # ... and how far out they sit
+top_z = cav_top + BLOCK / 2                  # ... and of the upper ones, which go into the roof
+block_x = BX / 2 - BLOCK / 2                 # how far out from the middle the lower ones sit
+top_x = 6.0                                  # ... and the upper ones (inward, clear of the board's top screws)
 board_zc = board_z0 + BZ / 2
 y_cover = D - COVER                          # inner face of the cover
 FOOT = D * math.tan(t) + 2                   # extra body below the floor, trimmed flat after leaning
 y_foot = D - D / math.cos(t)                 # where his front edge meets the plinth after leaning
-slot_y = FRONT + cav_d / 2 - CABLE / 2       # front of the cable slot, in the upright body
-slot_exit = D - (D - slot_y) / math.cos(t)   # ... and where it comes out on top of the plinth
+plug_y = FRONT + cav_d / 2                   # the plug hole's centre (front to back), in the upright body
+plug_exit = D - (D - plug_y) / math.cos(t)   # ... and where it meets the top of the plinth
 py0, py1 = y_foot - PLINTH_FRONT, D + PLINTH_BACK
 
 
@@ -96,15 +98,14 @@ def body_upright():
     # inside: board cavity and plug hollow, open at the back (the cover closes it)
     b = b.cut(box(-BX / 2, BX / 2, FRONT, D + 1, z0 + FLOOR, board_z0 + BZ + HEADROOM))
     b = b.cut(box(-BX / 2 - LIP, BX / 2 + LIP, y_cover, D + 1, z0 + FLOOR - LIP, z_reb))
-    # slot under the roof for the cover's top tab (the tab sits on the cover's inner half, so the roof's back lip holds it)
-    hw = BX / 2 + LIP - CL - 2 + CL
-    b = b.cut(box(-hw, hw, y_cover - 0.2, y_cover + HOOK_T + 0.3, z_reb - 0.01, z_reb + HOOK_H + 0.3))
-    # blocks in the bottom corners for the cover's lower screws: square, so they print on the floor and wall
+    # blocks in the bottom corners for the cover's lower screws: square, so they print on the floor and wall.
+    # The upper screws go straight into the roof, which is solid for BLOCK above the cavity.
     for sx in (-1, 1):
         blk = box(min(sx * BX / 2, sx * (BX / 2 - BLOCK)), max(sx * BX / 2, sx * (BX / 2 - BLOCK)),
                   FRONT - 0.01, y_cover, z0 + FLOOR - 0.01, z0 + FLOOR + BLOCK)
-        hole = cq.Workplane("XZ", origin=(sx * block_x, y_cover + 0.01, block_z)).circle(PILOT / 2).extrude(8)
-        b = b.union(blk).cut(hole)
+        b = b.union(blk)
+        for x, z in ((block_x, block_z), (top_x, top_z)):
+            b = b.cut(cq.Workplane("XZ", origin=(sx * x, y_cover + 0.01, z)).circle(PILOT / 2).extrude(8))
     # glass pocket in the back of the front wall, and the window through it (bevelled outward so it doesn't
     # shadow the picture, and so its top edge isn't a flat overhang when he leans back)
     b = b.cut(box(-GX / 2, GX / 2, FRONT - RECESS, FRONT + 0.01, board_zc - GZ / 2, board_zc + GZ / 2))
@@ -119,8 +120,6 @@ def body_upright():
                                             (sx * BX / 2, board_z0 - LEDGE)]).close()
                .extrude(-LEDGE_D).translate((0, FRONT, 0)))
         b = b.union(tri)
-    # cable: down through the floor and the foot, open to the back so the cable slides in
-    b = b.cut(box(USB_X - CABLE / 2, USB_X + CABLE / 2, slot_y, D + 1, z0 - FOOT - 1, z0 + FLOOR + 0.01))
     return b
 
 
@@ -129,9 +128,11 @@ def shell():
     plinth = box(-PLINTH_W / 2, PLINTH_W / 2, py0, py1, 0, PLINTH_H + 0.01)
     plinth = plinth.edges("|Z").fillet(ROUND + 1).faces(">Z").edges().fillet(1.2)
     s = plinth.union(body)
-    # the cable comes out of his foot, drops through the plinth, and runs out the back underneath
-    s = s.cut(box(USB_X - CABLE / 2, USB_X + CABLE / 2, slot_exit, D + 1, -1, z0 + 0.5))
-    s = s.cut(box(USB_X - CABLE / 2, USB_X + CABLE / 2, slot_exit, py1 + 1, -1, CABLE + 0.5))
+    # the cable goes straight down from the port, through his floor, foot and the plinth, in a hole wide enough to
+    # thread a USB-C plug through; then it runs out the back in a channel under the plinth
+    s = s.cut(lean(box(USB_X - PLUG_W / 2, USB_X + PLUG_W / 2, plug_y - PLUG_D / 2, plug_y + PLUG_D / 2,
+                       z0 - FOOT - 20, z0 + FLOOR + 0.01)))
+    s = s.cut(box(USB_X - CABLE / 2, USB_X + CABLE / 2, plug_exit - 4, py1 + 1, -1, CABLE + 0.5))
     return s
 
 
@@ -146,14 +147,8 @@ def cover():
     # in the cover's own frame: x across, y up (board centre at y = board_zc - cover centre), z out of the back
     by = board_zc - cz_mid
     pts = [(sx * hx, by + sz * hz) for sx in (-1, 1) for sz in (-1, 1)]       # into the board's standoffs
-    pts += [(sx * block_x, block_z - cz_mid) for sx in (-1, 1)]                 # into the shell's corner blocks
-    c = c.faces(">Z").workplane(origin=(0, 0, COVER / 2)).pushPoints(pts).cboreHole(2.4, 4.3, 2.1)
-    # tab along the top edge, on the inner half, that hooks into the slot under the roof
-    tw = cw / 2 - 2
-    c = c.union(box(-tw, tw, ch / 2 - 0.5, ch / 2 + HOOK_H, -COVER / 2, -COVER / 2 + HOOK_T))
-    # cable notch at the bottom edge, matching the slot
-    c = c.cut(box(USB_X - CABLE / 2, USB_X + CABLE / 2, -ch / 2 - 1, -ch / 2 + LIP + CL + 0.5, -COVER, COVER))
-    return c
+    pts += [(sx * x, z - cz_mid) for sx in (-1, 1) for x, z in ((block_x, block_z), (top_x, top_z))]   # into the shell
+    return c.faces(">Z").workplane(origin=(0, 0, COVER / 2)).pushPoints(pts).cboreHole(2.4, 4.3, 2.1)
 
 
 def placed_cover():
