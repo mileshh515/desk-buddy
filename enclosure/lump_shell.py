@@ -7,7 +7,9 @@ Two printed parts:
          inside over the board is a short sloped bridge (hidden; it has a millimetre of headroom), and the
          window's top edge is bevelled so it prints cleanly at the lean.
   cover  the back plate. Print it flat, counterbores up. Four M2 socket-head screws (M2x4 or M2x5) go through
-         it into the board's brass standoffs, which also hold the board against the window.
+         it into the board's brass standoffs, so the board and cover go in as one. A tab along the cover's top
+         edge hooks into a slot under the roof, and two more M2 screws (M2x6) at the bottom corners self-tap
+         into blocks in the shell, holding the cover (and with it the board) in.
 
 Run with CadQuery (pip install cadquery; Python 3.10-3.12):
     python enclosure/lump_shell.py            # writes enclosure/print/shell_*.stl and enclosure/lump_shell.step
@@ -34,7 +36,8 @@ USB_X = 0.0                         # USB-C port centre along the bottom edge, f
 
 # --- the shell ---------------------------------------------------------------------------------------
 CL = 0.3            # fit clearance around the board and glass
-WALL = 2.4          # side and top walls
+WALL = 2.4          # side walls
+TOP = 4.5           # roof over the board; thick enough to take the cover's hook
 HEADROOM = 1.0      # extra room over the board's top edge (the roof above it is a sloped bridge)
 FRONT = 2.2         # front wall; the window is cut through it
 RECESS = 1.0        # how deep the glass sits into the front wall
@@ -47,6 +50,9 @@ PLINTH_FRONT, PLINTH_BACK = 4.0, 20.0   # how far the plinth reaches in front of
 CABLE = 5.0         # cable channel width (most USB-C cables are 3.5-4.5 mm thick)
 ROUND = 3.0         # outer corner radius
 LEDGE, LEDGE_D = 2.5, 4.0   # ledges under the board's bottom corners: how far in from the walls, how deep from the front
+HOOK_H, HOOK_T = 1.2, 1.4   # the cover's top tab: how far it reaches up into the roof, and how thick it is
+BLOCK = 5.0         # the square blocks in the bottom corners that the cover's lower screws bite into
+PILOT = 1.7         # their pilot holes: an M2 screw self-taps into plastic at 1.6-1.8 mm
 
 BX, BZ = PCB_W + 2 * CL, PCB_H + 2 * CL
 GX, GZ = GLASS_W + 2 * CL, GLASS_H + 2 * CL
@@ -58,7 +64,10 @@ cav_d = STACK - RECESS                       # board cavity depth, front wall to
 D = FRONT + cav_d + COVER
 z0 = PLINTH_H                                # the body's foot, on top of the plinth
 board_z0 = z0 + FLOOR + PLUG_ROOM            # bottom edge of the board (before leaning)
-H_body = FLOOR + PLUG_ROOM + BZ + HEADROOM + WALL
+H_body = FLOOR + PLUG_ROOM + BZ + HEADROOM + TOP
+z_reb = board_z0 + BZ + HEADROOM + LIP       # top of the cover's rebate
+block_z = z0 + FLOOR + BLOCK / 2             # height of the lower cover screws
+block_x = BX / 2 - BLOCK / 2                 # ... and how far out they sit
 board_zc = board_z0 + BZ / 2
 y_cover = D - COVER                          # inner face of the cover
 t = math.radians(TILT)
@@ -82,7 +91,16 @@ def body_upright():
     b = box(-W / 2, W / 2, 0, D, z0 - FOOT, z0 + H_body).edges("|Z").fillet(ROUND).faces(">Z").edges().fillet(2.0)
     # inside: board cavity and plug hollow, open at the back (the cover closes it)
     b = b.cut(box(-BX / 2, BX / 2, FRONT, D + 1, z0 + FLOOR, board_z0 + BZ + HEADROOM))
-    b = b.cut(box(-BX / 2 - LIP, BX / 2 + LIP, y_cover, D + 1, z0 + FLOOR - LIP, board_z0 + BZ + HEADROOM + LIP))
+    b = b.cut(box(-BX / 2 - LIP, BX / 2 + LIP, y_cover, D + 1, z0 + FLOOR - LIP, z_reb))
+    # slot under the roof for the cover's top tab (the tab sits on the cover's inner half, so the roof's back lip holds it)
+    hw = BX / 2 + LIP - CL - 2 + CL
+    b = b.cut(box(-hw, hw, y_cover - 0.2, y_cover + HOOK_T + 0.3, z_reb - 0.01, z_reb + HOOK_H + 0.3))
+    # blocks in the bottom corners for the cover's lower screws: square, so they print on the floor and wall
+    for sx in (-1, 1):
+        blk = box(min(sx * BX / 2, sx * (BX / 2 - BLOCK)), max(sx * BX / 2, sx * (BX / 2 - BLOCK)),
+                  FRONT - 0.01, y_cover, z0 + FLOOR - 0.01, z0 + FLOOR + BLOCK)
+        hole = cq.Workplane("XZ", origin=(sx * block_x, y_cover + 0.01, block_z)).circle(PILOT / 2).extrude(8)
+        b = b.union(blk).cut(hole)
     # glass pocket in the back of the front wall, and the window through it (bevelled outward so it doesn't
     # shadow the picture, and so its top edge isn't a flat overhang when he leans back)
     b = b.cut(box(-GX / 2, GX / 2, FRONT - RECESS, FRONT + 0.01, board_zc - GZ / 2, board_zc + GZ / 2))
@@ -114,7 +132,7 @@ def shell():
 
 
 def cover_dims():
-    z_lo, z_hi = z0 + FLOOR - LIP, board_z0 + BZ + HEADROOM + LIP
+    z_lo, z_hi = z0 + FLOOR - LIP, z_reb
     return BX + 2 * LIP - 2 * CL, (z_hi - z_lo) - 2 * CL, (z_hi + z_lo) / 2
 
 
@@ -123,8 +141,12 @@ def cover():
     c = cq.Workplane("XY").box(cw, ch, COVER).edges("|Z").fillet(1.0)
     # in the cover's own frame: x across, y up (board centre at y = board_zc - cover centre), z out of the back
     by = board_zc - cz_mid
-    pts = [(sx * hx, by + sz * hz) for sx in (-1, 1) for sz in (-1, 1)]
+    pts = [(sx * hx, by + sz * hz) for sx in (-1, 1) for sz in (-1, 1)]       # into the board's standoffs
+    pts += [(sx * block_x, block_z - cz_mid) for sx in (-1, 1)]                 # into the shell's corner blocks
     c = c.faces(">Z").workplane(origin=(0, 0, COVER / 2)).pushPoints(pts).cboreHole(2.4, 4.3, 2.1)
+    # tab along the top edge, on the inner half, that hooks into the slot under the roof
+    tw = cw / 2 - 2
+    c = c.union(box(-tw, tw, ch / 2 - 0.5, ch / 2 + HOOK_H, -COVER / 2, -COVER / 2 + HOOK_T))
     # cable notch at the bottom edge, matching the slot
     c = c.cut(box(USB_X - CABLE / 2, USB_X + CABLE / 2, -ch / 2 - 1, -ch / 2 + LIP + CL + 0.5, -COVER, COVER))
     return c
@@ -133,7 +155,9 @@ def cover():
 def placed_cover():
     """The cover where it sits on the shell (for the preview and the STEP assembly)."""
     _, _, cz_mid = cover_dims()
-    return lean(cover().rotate((0, 0, 0), (1, 0, 0), 90).translate((0, y_cover + COVER / 2, cz_mid)))
+    # stand it up (its y becomes z) and turn it so the counterbores face out the back
+    c = cover().rotate((0, 0, 0), (1, 0, 0), 90).rotate((0, 0, 0), (0, 0, 1), 180)
+    return lean(c.translate((0, y_cover + COVER / 2, cz_mid)))
 
 
 if __name__ == "__main__":

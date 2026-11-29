@@ -49,14 +49,21 @@ looks up at you from the desk. The angle is `TILT` in the script, and 15–25° 
 | `shell_body.stl` | The body and plinth in one piece. Print it as it stands, plinth on the bed, supports off. The roof over the board inside is a short sloped bridge; it's hidden and has 1 mm of headroom. |
 | `shell_cover.stl` | The back plate. Print it flat with the counterbores facing up. |
 
-You also need four **M2 socket-head screws**, M2×4 or M2×5. They go through the cover into the board's brass standoffs.
+You also need six **M2 socket-head screws**:
+- four M2×4 or M2×5, through the cover into the board's brass standoffs,
+- two M2×6, through the cover's bottom corners. They self-tap into blocks in the shell.
+
+The board screws to the cover, and the cover holds itself in the shell: a tab along its top edge hooks under the
+roof, and the two bottom screws pull it in.
 
 Assembly:
-1. Plug the USB-C cable into the board.
-2. With the shell lying face down, lay the cable down the slot in his floor and press it into the channel
+1. Screw the board to the cover, screen facing away from the cover's counterbores.
+2. Plug the USB-C cable into the board.
+3. With the shell lying face down, lay the cable down the slot in his floor and press it into the channel
    under the plinth.
-3. Drop the board in, screen first, so the glass sits in its pocket behind the window. The two corner ledges hold it.
-4. Screw the cover on.
+4. Hook the cover's top tab into the slot under the roof. Swing the cover down so the glass drops into its
+   pocket behind the window.
+5. Put in the two bottom screws. Snug is enough: they're cutting their own thread in plastic.
 
 Before printing, check the numbers marked `*` at the top of `lump_shell.py` with calipers: the standoff spacing,
 the glass size, and where the USB-C port sits along the bottom edge.
