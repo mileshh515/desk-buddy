@@ -31,3 +31,27 @@ the knuckles, push the hinge bolt through and spin the nut on. Screw the swivel 
 arm into the cradle, drop Lump in with the cable out the back slot, and tighten both knobs once he
 looks right.
 
+
+## Shell for the bare board (`../lump_shell.py`)
+
+For the plain **ESP32-S3-LCD-1.3** without the prism: a raised block with Lump's screen near the top, a hollow
+below it for the USB-C plug, and the cable dropping through the floor and out the back under the plinth.
+The model is a CadQuery script (`pip install cadquery`, Python 3.10–3.12). It writes these STLs and
+`../lump_shell.step`, which opens in Fusion as solid bodies you can edit.
+
+| File | What it is |
+|---|---|
+| `shell_body.stl` | The body and plinth in one piece. Print it standing up, plinth on the bed, supports off. |
+| `shell_cover.stl` | The back plate. Print it flat with the counterbores facing up. |
+
+You also need four **M2 socket-head screws**, M2×4 or M2×5. They go through the cover into the board's brass standoffs.
+
+Assembly:
+1. Plug the USB-C cable into the board.
+2. With the shell lying face down, lay the cable down the slot in the floor and along the channel under the plinth.
+3. Drop the board in, screen first, so the glass sits in its pocket behind the window. The two corner ledges hold it.
+4. Screw the cover on.
+
+Before printing, check the numbers marked `*` at the top of `lump_shell.py` with calipers: the standoff
+spacing, the glass size, and where the USB-C port sits. Set `USB_SIDE` to the edge the port is on when the
+board is upright. The board goes in on its side, so the firmware turns the picture to match.
