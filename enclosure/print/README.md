@@ -50,30 +50,29 @@ looks up at you from the desk. The angle is `TILT` in the script, and 15–25° 
 | File | What it is |
 |---|---|
 | `shell_body.stl` | The body and plinth in one piece. Print it as it stands, plinth on the bed, supports off. The roof over the board inside is a short sloped bridge; it's hidden and has 1 mm of headroom. |
-| `shell_cover.stl` | The back plate. Print it flat with the two snap arms pointing up (counterbores on the bed), supports off. The hook tab along its top edge is a 1.2 mm overhang, which prints fine without support. |
+| `shell_cover.stl` | The back plate. Print it flat, inside face down (the hook tab lies on the bed), supports off. |
 
-You also need four **M2×4 or M2×5 socket-head screws**, through the cover into the board's brass standoffs.
+No screws needed: the cover presses the board against the front wall and holds it there.
 
-The cover hooks in at the top and snaps in at the bottom. A tab along its top edge hooks into a slot under the
-roof. Two arms on its inside, near the bottom, have barbs that click into grooves in the side walls. The grooves
-stop a touch short, so the arms stay slightly bent and pull the cover in tight. The cover's top back edge and
-the roof lip's front corner are bevelled, so the cover can swing in under the lip.
+The cover hooks in at the top and clicks in at the bottom. A tab along its top edge hooks into a slot under the
+roof. Near the bottom, each side edge has a low 45° bump that clicks into a V groove in the rebate wall. A slit
+beside each bump leaves a thin beam along the edge, which flexes as the bump rides over the wall. The cover's top
+back edge and the roof lip's front corner are bevelled, so the cover can swing in under the lip.
 
 Assembly:
-1. Screw the board to the cover, screen facing away from the cover's counterbores.
-2. Thread the cable's far end down through the hole in his floor and out under the plinth, then lay it in the
+1. Thread the cable's far end down through the hole in his floor and out under the plinth, then lay it in the
    channel to the back.
-3. Plug the USB-C end into the board.
-4. With the cover tilted out at the bottom (about 20°), push its top tab up into the slot under the roof.
-5. Swing the bottom in until both arms click. The glass drops into its pocket behind the window.
+2. Plug the USB-C end into the board, and set the board in face first, glass into its pocket behind the window.
+3. With the cover tilted out at the bottom (about 20°), push its top tab up into the slot under the roof.
+4. Swing the bottom in until both sides click.
 
-To take the cover off, put a small flat screwdriver in the notch under its bottom edge and lever. The barbs'
-back faces are 45°, so a firm pull lets them go. Then swing the bottom out and unhook the top.
+To take the cover off, put a small flat screwdriver in the notch under its bottom edge and lever. Then swing
+the bottom out and unhook the top.
 
-If the snap is too stiff or too loose, change these in `lump_shell.py`:
-- `BARB` (0.6 mm) is how far the barbs stick out. Smaller makes it easier to snap in and easier to pull off.
-- `ARM_T` (1.2 mm) is the arms' thickness. Thinner makes them bend more easily.
-- `PRELOAD` (0.1 mm) is how hard the cover is pulled in once it's seated.
+If the click is too stiff or too loose, change these in `lump_shell.py`:
+- `BUMP` (0.6 mm) is how far the bumps stand out. They overlap the wall by 0.3 mm; smaller is easier.
+- `BEAM` (1.2 mm) is the flexing strip's thickness. Thinner bends more easily.
+- `SLIT_L` (18 mm) is the slit's length. Longer bends more easily.
 
 Before printing, check the numbers marked `*` at the top of `lump_shell.py` with calipers: the standoff spacing,
 the glass size, and where the USB-C port sits along the bottom edge.

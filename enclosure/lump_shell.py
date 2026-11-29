@@ -6,12 +6,12 @@ Two printed parts:
   shell  the body and plinth in one piece. Print it as it stands, plinth on the bed, supports off. The roof
          inside over the board is a short sloped bridge (hidden; it has a millimetre of headroom), and the
          window's top edge is bevelled so it prints cleanly at the lean.
-  cover  the back plate. Print it flat with its snap arms pointing up (counterbores on the bed), supports off.
-         Four M2 socket-head screws (M2x4 or M2x5) go through it into the board's brass standoffs, so the board
-         and cover go in as one. A tab along the cover's top edge hooks into a slot under the roof; swing the
-         cover's bottom in and two arms on its inside click barbs into grooves in the side walls. The cover's top
-         back edge is bevelled so it can swing under the roof's lip. To take it off, put a small flat screwdriver
-         in the notch under its bottom edge and lever.
+  cover  the back plate. Print it flat, inside face down (the hook tab sits on the bed), supports off. It
+         presses the board against the front wall, so the board needs no screws. A tab along its top edge
+         hooks into a slot under the roof; swing the cover's bottom in and two low bumps on its side edges click
+         into grooves in the rebate walls. A slit beside each bump lets the edge flex. The cover's top back edge
+         is bevelled so it can swing under the roof's lip. To take it off, put a small flat screwdriver in the
+         notch under its bottom edge and lever.
 
 Run with CadQuery (pip install cadquery; Python 3.10-3.12):
     python enclosure/lump_shell.py            # writes enclosure/print/shell_*.stl and enclosure/lump_shell.step
@@ -57,14 +57,12 @@ LEDGE, LEDGE_D = 2.5, 4.0   # ledges under the board's bottom corners: how far i
 HOOK_H, HOOK_T = 1.2, 1.4   # the tab on the cover's top edge: how far it reaches up into the roof, and how thick
 HOOK_PLAY = 0.5     # room behind the tab in its slot, so it can tip as the cover swings in
 BEVEL = 1.8         # how far the cover's top back edge is bevelled down, so it clears the roof's lip as it swings
-# snap arms on the cover's inside face near the bottom, running forward along the side walls. Their barbs click
-# into grooves in the walls. A longer or thinner arm is easier to snap in; a bigger barb holds harder.
-ARM_L, ARM_T, ARM_W = 8.0, 1.2, 5.0   # arm length (out from the cover), thickness (it flexes this way), width
-BARB = 0.6          # how far the barb sticks out past the arm
-RAMP = 1.5          # length of the barb's lead-in slope (the back face is 45 degrees, so a firm pull releases it)
-ARM_GAP = 0.2       # gap between the arm and the side wall
-GROOVE = 0.9        # depth of the grooves in the side walls
-PRELOAD = 0.1       # the groove stops this short of the barb, so the arms keep pulling the cover in tight
+# detents near the cover's bottom: a low bump on each side edge clicks into a groove in the rebate wall. A slit
+# beside each bump leaves a thin beam along the edge that flexes as the bump rides over the wall.
+BUMP = 0.6          # how far the bumps stand out from the cover's edge (the edge gap is CL, so they overlap by BUMP - CL)
+BUMP_L = 4.0        # bump length along the edge
+BEAM = 1.2          # the flexing beam's thickness; thinner is easier to click in
+SLIT, SLIT_L = 0.8, 18.0   # the slit behind it: width, and length (longer is easier)
 
 BX, BZ = PCB_W + 2 * CL, PCB_H + 2 * CL
 GX, GZ = GLASS_W + 2 * CL, GLASS_H + 2 * CL
@@ -83,17 +81,15 @@ board_z0 = z0 + FLOOR + PLUG_ROOM            # bottom edge of the board (before 
 cav_top = board_z0 + BZ + HEADROOM          # underside of the roof
 z_reb = cav_top + LIP                        # top of the cover's rebate
 H_body = z_reb + ROOF - z0
-arm_zs = (z0 + FLOOR + 1.3 + ARM_W / 2,)     # centres of the snap arms: clear of the floor as the cover swings in
-arm_out = BX / 2 - ARM_GAP                   # the arms' outer faces, from the middle
+bump_z = z0 + FLOOR - LIP + CL + 3 + SLIT_L / 2   # height of the bumps: middle of the slits, which start 3 mm up
 board_zc = board_z0 + BZ / 2
 y_cover = D - COVER                          # inner face of the cover
+bump_y = y_cover + 1.2                       # ... and how far into the rebate they sit (they're 45-degree ridges)
 FOOT = D * math.tan(t) + 2                   # extra body below the floor, trimmed flat after leaning
 y_foot = D - D / math.cos(t)                 # where his front edge meets the plinth after leaning
 plug_y = FRONT + cav_d / 2                   # the plug hole's centre (front to back), in the upright body
 plug_exit = D - (D - plug_y) / math.cos(t)   # ... and where it meets the top of the plinth
 py0, py1 = y_foot - PLINTH_FRONT, D + PLINTH_BACK
-arm_tip = y_cover - ARM_L                    # where the arms end, and where the barbs' peaks sit (upright body)
-barb_peak = arm_tip + RAMP
 
 
 def box(x0, x1, y0, y1, z0_, z1):
@@ -118,14 +114,12 @@ def body_upright():
     ly = y_cover + HOOK_T + HOOK_PLAY
     b = b.cut(cq.Workplane("YZ", origin=(-W, 0, 0)).polyline([(ly - 0.01, z_reb - 0.01), (ly + 1.0, z_reb - 0.01),
                                                                 (ly - 0.01, z_reb + 1.0)]).close().extrude(2 * W))
-    # grooves in the side walls for the cover's snap arms. The barb's 45-degree back face catches on the groove's
-    # back edge, which sits a touch short of where the barb would rest, so the arm stays slightly bent and holds
-    # the cover in tight. (Where the back face crosses the wall: BARB - ARM_GAP behind the peak.)
-    g_back = barb_peak + (BARB - ARM_GAP) - PRELOAD
+    # V grooves in the rebate's side walls for the cover's bumps
+    d, xw = BUMP - CL + 0.05, BX / 2 + LIP
     for sx in (-1, 1):
-        for z in arm_zs:
-            b = b.cut(box(min(sx * (BX / 2 - 0.01), sx * (BX / 2 + GROOVE)), max(sx * (BX / 2 - 0.01), sx * (BX / 2 + GROOVE)),
-                          arm_tip - 0.5, g_back, z - ARM_W / 2 - 0.4, z + ARM_W / 2 + 0.4))
+        b = b.cut(cq.Workplane("XY", origin=(0, 0, bump_z - BUMP_L / 2 - 0.5))
+                  .polyline([(sx * (xw - 0.01), bump_y - d), (sx * (xw + d), bump_y), (sx * (xw - 0.01), bump_y + d)])
+                  .close().extrude(BUMP_L + 1))
     # a notch under the cover's bottom edge, for a screwdriver to lever it out
     b = b.cut(box(-5, 5, y_cover - 0.01, D + 1, z0 + 0.05, z0 + FLOOR - LIP + 0.01))
     # glass pocket in the back of the front wall, and the window through it (bevelled outward so it doesn't
@@ -166,10 +160,7 @@ def cover_dims():
 def cover():
     cw, ch, cz_mid = cover_dims()
     c = cq.Workplane("XY").box(cw, ch, COVER).edges("|Z").fillet(1.0)
-    # in the cover's own frame: x across, y up (board centre at y = board_zc - cover centre), z out of the back
-    by = board_zc - cz_mid
-    pts = [(sx * hx, by + sz * hz) for sx in (-1, 1) for sz in (-1, 1)]       # into the board's standoffs
-    c = c.faces(">Z").workplane(origin=(0, 0, COVER / 2)).pushPoints(pts).cboreHole(2.4, 4.3, 2.1)
+    # in the cover's own frame: x across, y up (y = height - cz_mid), z out of the back
     # tab along the top edge, on the inner half, that hooks into the slot under the roof
     tw = cw / 2 - 2
     c = c.union(box(-tw, tw, ch / 2 - 0.5, ch / 2 + HOOK_H, -COVER / 2, -COVER / 2 + HOOK_T))
@@ -178,18 +169,16 @@ def cover():
            .polyline([(ch / 2 + 0.01, -COVER / 2 + HOOK_T), (ch / 2 + 0.01, COVER / 2 + 0.01),
                       (ch / 2 - BEVEL, COVER / 2 + 0.01)]).close().extrude(2 * cw))
     c = c.cut(bev)
-    # snap arms, sticking out of the inside face (-z) along the side walls, barbs facing out. Printed arms-up, the
-    # barb's 45-degree back face is the only overhang.
-    zi, tip = -COVER / 2, -COVER / 2 - ARM_L
+    # bumps on the side edges (45-degree ridges, so they print flat and ride in and out), each on a thin beam
+    # left by a slit through the cover
+    yb, zb = bump_z - cz_mid, -COVER / 2 + (bump_y - y_cover)
     for sx in (-1, 1):
-        for z in arm_zs:
-            y = z - cz_mid
-            arm = box(min(sx * arm_out, sx * (arm_out - ARM_T)), max(sx * arm_out, sx * (arm_out - ARM_T)),
-                      y - ARM_W / 2, y + ARM_W / 2, tip, zi + 0.01)
-            barb = (cq.Workplane("XZ", origin=(0, y + ARM_W / 2, 0))
-                    .polyline([(sx * (arm_out - 0.01), tip), (sx * (arm_out + BARB), tip + RAMP),
-                               (sx * (arm_out - 0.01), tip + RAMP + BARB)]).close().extrude(ARM_W))
-            c = c.union(arm).union(barb)
+        e = sx * cw / 2
+        c = c.union(cq.Workplane("XZ", origin=(0, yb + BUMP_L / 2, 0))
+                    .polyline([(e - sx * 0.01, zb - BUMP), (e + sx * BUMP, zb), (e - sx * 0.01, zb + BUMP)])
+                    .close().extrude(BUMP_L))
+        xi = e - sx * BEAM
+        c = c.cut(box(min(xi, xi - sx * SLIT), max(xi, xi - sx * SLIT), yb - SLIT_L / 2, yb + SLIT_L / 2, -COVER, COVER))
     return c
 
 
