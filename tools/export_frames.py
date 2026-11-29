@@ -88,9 +88,11 @@ EXPORT_JS = r"""
       return (...a) => { ops.push([p, ...a.map(x => (typeof x === 'number' || typeof x === 'string' || typeof x === 'boolean' || Array.isArray(x)) ? x : null)]); return v.apply(t, a); }; },
     set(t, p, v) { t[p] = v; ops.push(['=' + p, (p === 'fillStyle' || p === 'strokeStyle') ? t[p] : v]); return true; }
   });
+  // the local server sometimes drops a connection (seen on Windows); every request here is safe to send twice
+  const post = async (u, o) => { for (let i = 0; ; i++) try { return await fetch(u, o); } catch (e) { if (i >= 4) throw e; await new Promise(r => setTimeout(r, 250 * (i + 1))); } };
   const meta = L.meta();
   if (cfg.only) meta.seqs = meta.seqs.filter(s => cfg.only.some(n => s.name === n || s.name.startsWith(n + '_')));
-  await fetch('/meta', { method: 'POST', body: JSON.stringify(meta) });
+  await post('/meta', { method: 'POST', body: JSON.stringify(meta) });
   const seen = new Map(); let n = 0;
   L.render(c, 'idle', L.at('idle', 0).id, 0, { dim: false });     // one frame first, as the page has always drawn one before
   for (const s of meta.seqs) {
@@ -102,12 +104,12 @@ EXPORT_JS = r"""
       L.render(rec, s.kind === 0 ? s.key : L.fxFor(a.id), a.id, t, { dim: false });
       const calls = JSON.stringify(ops), q = `seq=${encodeURIComponent(s.key)}&tick=${t}`, was = seen.get(calls);
       const q2 = q + '&d=' + encodeURIComponent(a.id);
-      if (was !== undefined && !calls.includes('"drawImage"')) await fetch(`/same?${q2}&as=${was}`, { method: 'POST' });   // same calls, same picture
-      else { seen.set(calls, n); await fetch(`/frame?${q2}&id=${n}`, { method: 'POST', body: new Blob([c.getImageData(0, 0, 240, 240).data, calls]) }); }
+      if (was !== undefined && !calls.includes('"drawImage"')) await post(`/same?${q2}&as=${was}`, { method: 'POST' });   // same calls, same picture
+      else { seen.set(calls, n); await post(`/frame?${q2}&id=${n}`, { method: 'POST', body: new Blob([c.getImageData(0, 0, 240, 240).data, calls]) }); }
       n++;
     }
   }
-  return n + ' frames; ' + await (await fetch('/finish', { method: 'POST' })).text();
+  return n + ' frames; ' + await (await post('/finish', { method: 'POST' })).text();
 })().catch(e => fetch('/error', { method: 'POST', body: String(e && e.stack || e) }))
 """
 
