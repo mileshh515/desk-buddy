@@ -82,6 +82,7 @@
 
 constexpr int PIN_SCLK = 40, PIN_MOSI = 41, PIN_DC = 38, PIN_CS = 39, PIN_RST = 42, PIN_BL = 20;
 constexpr bool PRISM_MIRROR = false; // true for the prism (rotations 4–7 are mirrored); false for a bare screen
+constexpr bool SCREEN_FLIP = true;   // turn the picture 180 degrees (the bare board stands with its USB-C port at the bottom)
 constexpr uint32_t ESCALATE_MS = 45000, LONGHAUL_MS = 10UL * 60 * 1000;
 constexpr uint8_t BL_DAY = 255, BL_NIGHT = 70;
 constexpr uint32_t HOST_TIMEOUT_MS = 60000;    // bridge heartbeats every 15 s
@@ -866,7 +867,7 @@ void setup() {
   Serial.setRxBufferSize(16384);                // room for a clip arriving over USB while he draws
   Serial.begin(921600);
   pinMode(PIN_BL, OUTPUT); analogWrite(PIN_BL, BL_DAY);
-  tft.init(); tft.setRotation(PRISM_MIRROR ? 4 : 0); tft.fillScreen(TFT_BLACK);
+  tft.init(); tft.setRotation((PRISM_MIRROR ? 4 : 0) + (SCREEN_FLIP ? 2 : 0)); tft.fillScreen(TFT_BLACK);
   fb.setColorDepth(16); fb.setPsram(false);
   if (!fb.createSprite(240, 240)) { fb.setPsram(true); fb.createSprite(240, 240); }
   cv.fb = (uint16_t*)fb.getBuffer(); cv.recolour = recolour8;
