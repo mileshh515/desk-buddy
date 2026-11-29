@@ -34,24 +34,32 @@ looks right.
 
 ## Shell for the bare board (`../lump_shell.py`)
 
-For the plain **ESP32-S3-LCD-1.3** without the prism: a raised block with Lump's screen near the top, a hollow
-below it for the USB-C plug, and the cable dropping through the floor and out the back under the plinth.
-The model is a CadQuery script (`pip install cadquery`, Python 3.10–3.12). It writes these STLs and
-`../lump_shell.step`, which opens in Fusion as solid bodies you can edit.
+This is for the plain **ESP32-S3-LCD-1.3** without the prism. It's a raised block that leans back 20°, so his face
+looks up at you from the desk. The angle is `TILT` in the script, and 15–25° all look right.
+
+- **Inside:** the screen sits near the top. Below it there's a hollow for the USB-C plug, which goes into the
+  port on his bottom edge.
+- **Cable:** it drops through his foot and runs out the back in a channel under the plinth, so he still sits flat.
+- **Plinth:** it reaches 20 mm behind him, so the lean can't tip him over.
+- **Files:** the model is a CadQuery script (`pip install cadquery`, Python 3.10–3.12). It writes these STLs and
+  `../lump_shell.step`, which opens in Fusion as solid bodies you can edit.
 
 | File | What it is |
 |---|---|
-| `shell_body.stl` | The body and plinth in one piece. Print it standing up, plinth on the bed, supports off. |
+| `shell_body.stl` | The body and plinth in one piece. Print it as it stands, plinth on the bed, supports off. The roof over the board inside is a short sloped bridge; it's hidden and has 1 mm of headroom. |
 | `shell_cover.stl` | The back plate. Print it flat with the counterbores facing up. |
 
 You also need four **M2 socket-head screws**, M2×4 or M2×5. They go through the cover into the board's brass standoffs.
 
 Assembly:
 1. Plug the USB-C cable into the board.
-2. With the shell lying face down, lay the cable down the slot in the floor and along the channel under the plinth.
+2. With the shell lying face down, lay the cable down the slot in his floor and press it into the channel
+   under the plinth.
 3. Drop the board in, screen first, so the glass sits in its pocket behind the window. The two corner ledges hold it.
 4. Screw the cover on.
 
-Before printing, check the numbers marked `*` at the top of `lump_shell.py` with calipers: the standoff
-spacing, the glass size, and where the USB-C port sits. Set `USB_SIDE` to the edge the port is on when the
-board is upright. The board goes in on its side, so the firmware turns the picture to match.
+Before printing, check the numbers marked `*` at the top of `lump_shell.py` with calipers: the standoff spacing,
+the glass size, and where the USB-C port sits along the bottom edge.
+
+The firmware draws for a bare screen (`PRISM_MIRROR = false` in `firmware/src/main.cpp`). For the prism, set it
+back to `true`.

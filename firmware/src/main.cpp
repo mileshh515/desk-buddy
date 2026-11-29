@@ -81,7 +81,7 @@
 #include "vec.h"
 
 constexpr int PIN_SCLK = 40, PIN_MOSI = 41, PIN_DC = 38, PIN_CS = 39, PIN_RST = 42, PIN_BL = 20;
-constexpr bool PRISM_MIRROR = true;  // rotations 4–7 are mirrored for the prism
+constexpr bool PRISM_MIRROR = false; // true for the prism (rotations 4–7 are mirrored); false for a bare screen
 constexpr uint32_t ESCALATE_MS = 45000, LONGHAUL_MS = 10UL * 60 * 1000;
 constexpr uint8_t BL_DAY = 255, BL_NIGHT = 70;
 constexpr uint32_t HOST_TIMEOUT_MS = 60000;    // bridge heartbeats every 15 s
