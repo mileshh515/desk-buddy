@@ -83,6 +83,22 @@ charger, such as a monitor's power-only port. Updates then go over the air:
 python3 tools/ota.py
 ```
 
+### On Windows
+
+Same board and firmware; Python 3 and Git for Windows (Claude Code runs hooks through its Git Bash) are all
+you need. PlatformIO and esptool go into `%USERPROFILE%\.desk-buddy\venv`. In PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\install_bridge.ps1   # venv, sounds, "DeskBuddy Bridge" logon task
+powershell -ExecutionPolicy Bypass -File tools\flash.ps1            # finds the board by its USB ids; -NoArt, -Port COM7, -Paced
+%USERPROFILE%\.desk-buddy\venv\Scripts\python tools\install_hooks.py
+```
+
+The Windows CH343 driver takes normal full-speed esptool writes, so flashing takes about a minute. Sounds
+play through `winsound`. Focus and "unread" tracking read the Windows Claude app's own logs and
+session files (`%LOCALAPPDATA%\Claude-Data`). Not ported yet: the app watcher (so Chat and Cowork
+don't move him; Claude Code does), the Mac menu-bar Lump, and `wifi_setup.py`.
+
 ### Optional extras
 
 Put these in `~/.desk-buddy/config.json`. The bridge re-reads it, so no restart is needed.

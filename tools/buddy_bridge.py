@@ -45,6 +45,9 @@ Install as a login item with tools/install_bridge.sh.
 import glob, http.server, json, logging, logging.handlers, os, random, re, subprocess, sys, threading, time, wave
 import serial
 
+IS_WIN = sys.platform == "win32"        # Windows: COM ports, winsound, the MSIX Claude app's folders
+# USB ids Lump can show up as: the prism's CH343 USB-serial chip, or the ESP32-S3's own USB port
+LUMP_USB_IDS = {(0x1A86, 0x55D3), (0x1A86, 0x55D4), (0x303A, 0x1001)}
 HTTP_PORT = 47823
 HOME = os.environ.get("DESKBUDDY_HOME") or os.path.expanduser("~/.desk-buddy")   # tests point this elsewhere
 NIGHT_START, NIGHT_END = 0, 8           # local hours: night (deep sleep under the blanket) is midnight to 8am
@@ -122,7 +125,7 @@ log.setLevel(logging.INFO)
 _h = logging.handlers.RotatingFileHandler(os.path.join(HOME, "bridge.log"), maxBytes=500_000, backupCount=2)
 _h.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
 log.addHandler(_h)
-if sys.stderr.isatty():          # under launchd stderr is bridge.out, which only needs crashes
+if sys.stderr and sys.stderr.isatty():   # under launchd stderr is bridge.out, which only needs crashes (pythonw: none)
     log.addHandler(logging.StreamHandler())
 
 
@@ -153,6 +156,9 @@ class Device:
 
     @staticmethod
     def usb_ports():
+        if IS_WIN:                     # COMn names say nothing: pick the board out by its USB ids
+            from serial.tools import list_ports
+            return sorted(p.device for p in list_ports.comports() if (p.vid, p.pid) in LUMP_USB_IDS)
         return sorted(glob.glob("/dev/cu.usbmodem*"))
 
     def _targets(self):
@@ -321,29 +327,58 @@ class Calendar:
 # CLAUDE_CONFIG_DIR=~/.claude-<name>. Personal is the plain default everywhere in the bridge; another
 # account's Chat/Cowork sessions are "app:<account>:<name>" and its usage keys "<account>:five_hour".
 PERSONAL = "personal"
-APP_SUPPORT = os.path.expanduser("~/Library/Application Support")
+if IS_WIN:
+    # The Windows (MSIX) app keeps its data, session files and logs in %LOCALAPPDATA%\Claude-Data\claude_<id>\
+    # (matched below by the case-insensitive "Claude*" glob, and counted as the personal account).
+    APP_SUPPORT = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local")), "Claude-Data")
+else:
+    APP_SUPPORT = os.path.expanduser("~/Library/Application Support")
 
 
 def account_of_config(path):
     """The account behind a Claude Code path, e.g. a hook's transcript_path (~/.claude-work/... -> work)."""
-    m = re.search(r"/\.claude-([^/]+)/", path or "")
+    m = re.search(r"[/\\]\.claude-([^/\\]+)[/\\]", path or "")
     return m.group(1).lower() if m else PERSONAL
 
 
 def account_of_data_dir(path):
     """The account behind a Claude app data folder (.../Application Support/Claude-Work -> work)."""
-    name = os.path.basename((path or "").rstrip("/"))
+    name = os.path.basename((path or "").rstrip("/\\"))
     return name[len("Claude-"):].lower() if name.startswith("Claude-") else PERSONAL
 
 
 def account_of_pid(pid):
     """Which account a running copy of the Claude app belongs to (from its --user-data-dir)."""
+    if IS_WIN:                         # Claude Switcher is Mac-only: one app, one account
+        return PERSONAL
     try:
         cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, timeout=2).stdout
     except Exception:
         return None
     m = re.search(r"--user-data-dir=(.+?)(?= --|$)", cmd.strip())
     return account_of_data_dir(m.group(1)) if m else PERSONAL
+
+
+def front_exe():
+    """Windows: the program file of the window in front, lower case ("claude.exe", "slack.exe"), or None."""
+    import ctypes
+    from ctypes import wintypes
+    u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
+    hwnd = u32.GetForegroundWindow()
+    if not hwnd:
+        return None
+    pid = wintypes.DWORD()
+    u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = k32.OpenProcess(0x1000, False, pid.value)          # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        if not k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return None
+        return os.path.basename(buf.value).lower()
+    finally:
+        k32.CloseHandle(h)
 
 
 class Focus:
@@ -358,7 +393,7 @@ class Focus:
     which copy it came from (its file is in that copy's data folder); "null" (no Code session
     showing) doesn't, so it's put down to the copy in front, or the one that was in front last."""
 
-    LOGS = os.path.expanduser("~/Library/Logs/Claude")
+    LOGS = os.path.join(APP_SUPPORT, "Claude*", "logs") if IS_WIN else os.path.expanduser("~/Library/Logs/Claude")
     SUPPORT = APP_SUPPORT                 # Claude/ (personal), Claude-Work/ ... each with claude-code-sessions/
     FOCUS_RE = re.compile(r"setFocusedSession: sessionId=(local_[0-9a-f-]+|null)")
 
@@ -422,7 +457,8 @@ class Focus:
         return self._pids[pid] or PERSONAL
 
     def _poll_log(self):
-        logs = sorted(glob.glob(os.path.join(self.LOGS, "main*.log")), key=os.path.getmtime)
+        logs = sorted((p for p in glob.glob(os.path.join(self.LOGS, "main*.log"))   # not main-window.log
+                       if re.fullmatch(r"main\d*\.log", os.path.basename(p))), key=os.path.getmtime)
         if not logs: return
         if logs[-1] != self._log:                    # first run or the app rotated its log
             self._log = logs[-1]
@@ -444,9 +480,13 @@ class Focus:
         import subprocess
         while True:
             try:
-                info = subprocess.run(["lsappinfo", "info", "-only", "bundleid", "-only", "pid", subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()],
-                                      capture_output=True, text=True, timeout=2).stdout
-                self.set_front(self._front_account(info))
+                if IS_WIN:
+                    # the desktop app's window belongs to claude.exe; the Claude Code CLI lives in a terminal's window
+                    self.set_front(PERSONAL if front_exe() == "claude.exe" else None)
+                else:
+                    info = subprocess.run(["lsappinfo", "info", "-only", "bundleid", "-only", "pid", subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()],
+                                          capture_output=True, text=True, timeout=2).stdout
+                    self.set_front(self._front_account(info))
                 self._poll_log()
                 now_at = self.where()
                 if now_at != getattr(self, "_logged", None):   # so a wrong "unread" can be traced later
@@ -535,8 +575,58 @@ def meeting_link(event):
     return loc if re.fullmatch(r"https://\S+", loc) else None
 
 
+class _WinSound:
+    """afplay stand-in for Windows, with the same poll()/terminate() as the Popen it replaces. winsound plays
+    one sound at a time (a new one cuts the last off), which is what Sounds wants anyway. It has no volume
+    control, so a quieter copy of the WAV is made once per volume level and reused."""
+
+    def __init__(self, path, volume):
+        import winsound
+        if volume < 0.999:
+            path = self._scaled(path, max(0.0, volume))
+        with wave.open(path) as w:
+            self.end = time.time() + w.getnframes() / w.getframerate()
+        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+
+    @staticmethod
+    def _scaled(path, volume):
+        import array
+        out_dir = os.path.join(HOME, "sounds-vol")
+        out = os.path.join(out_dir, "%s_v%03d.wav" % (os.path.basename(path)[:-4], round(volume * 100)))
+        if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(path):
+            return out
+        with wave.open(path) as w:
+            params, frames = w.getparams(), w.readframes(w.getnframes())
+        if params.sampwidth != 2:
+            return path                       # only 16-bit is scaled (make_sounds.py writes 16-bit)
+        a = array.array("h", frames)
+        if sys.byteorder == "big": a.byteswap()
+        for i, s in enumerate(a):
+            a[i] = int(s * volume)
+        os.makedirs(out_dir, exist_ok=True)
+        with wave.open(out + ".tmp", "wb") as w:
+            w.setparams(params); w.writeframes(a.tobytes())
+        os.replace(out + ".tmp", out)
+        return out
+
+    def poll(self):
+        return None if time.time() < self.end else 0
+
+    def terminate(self):
+        import winsound
+        winsound.PlaySound(None, 0)
+        self.end = 0
+
+
+def play_wav(path, volume):
+    """Start playing a WAV at volume (0..1) without waiting; returns something with poll() and terminate()."""
+    if IS_WIN:
+        return _WinSound(path, float(volume))
+    return subprocess.Popen(["afplay", "-v", str(volume), path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 class Sounds:
-    """Plays Lump's voice through afplay. Settings are re-read whenever sounds.json changes, so
+    """Plays Lump's voice through afplay (winsound on Windows). Settings are re-read whenever sounds.json changes, so
     flipping "enabled" (Claude Switcher, POST /sound, or by hand) takes effect immediately.
       {"enabled": true, "volume": 1.0, "quiet_at_night": true,
        "moments": {"needs_you": {"on": true, "pick": ["a", "c"]}, ...}}
@@ -598,8 +688,7 @@ class Sounds:
             if self.proc and self.proc.poll() is None:
                 self.proc.terminate()                         # one voice at a time
             try:
-                self.proc = subprocess.Popen(["afplay", "-v", str(cfg.get("volume", 1.0)), path],
-                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.proc = play_wav(path, cfg.get("volume", 1.0))
             except Exception as e:
                 log.info("afplay failed: %s", e); return False
             self.last_any = self.last_at[moment] = now
@@ -641,7 +730,7 @@ class Sounds:
             if self.proc and self.proc.poll() is None:
                 self.proc.terminate()                         # one voice at a time
             try:
-                self.proc = subprocess.Popen(["afplay", "-v", str(volume), path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.proc = play_wav(path, volume)
             except Exception as e:
                 log.info("afplay failed: %s", e); return
             self.last_any = time.time()
@@ -1489,6 +1578,8 @@ class SlackWatch:
         """Is Slack the app you're using right now? (Then a plane is just noise, and a VIP message you're
         reading as it lands shouldn't get the whole letter routine.)"""
         try:
+            if IS_WIN:
+                return front_exe() == "slack.exe"
             asn = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True, timeout=2).stdout.strip()
             out = subprocess.run(["lsappinfo", "info", "-only", "bundleID", asn], capture_output=True, text=True, timeout=2).stdout
             return "com.tinyspeck.slackmacgap" in out

@@ -40,6 +40,9 @@ def main():
         shutil.copy2(path, f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
     hooks = settings.setdefault("hooks", {})
     status_cmd = os.path.join(RUNTIME, "statusline.sh")
+    if sys.platform == "win32":
+        # Claude Code on Windows runs hooks and the status line through Git Bash, which eats backslashes
+        status_cmd = "bash " + status_cmd.replace("\\", "/")
 
     changed = []
     for event, matcher in EVENTS.items():
@@ -64,8 +67,9 @@ def main():
             settings.pop("statusLine"); changed.append("statusLine")
     else:
         os.makedirs(RUNTIME, exist_ok=True)
-        shutil.copy2(os.path.join(ROOT, "tools", "statusline.sh"), status_cmd)
-        os.chmod(status_cmd, 0o755)
+        status_file = os.path.join(RUNTIME, "statusline.sh")
+        shutil.copy2(os.path.join(ROOT, "tools", "statusline.sh"), status_file)
+        os.chmod(status_file, 0o755)
         if not line:
             settings["statusLine"] = {"type": "command", "command": status_cmd}; changed.append("statusLine")
         elif line.get("command") != status_cmd:

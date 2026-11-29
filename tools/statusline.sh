@@ -7,7 +7,12 @@
 input=$(cat)
 printf '%s' "$input" | curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' \
   --data-binary @- http://127.0.0.1:47823/usage >/dev/null 2>&1 &
-printf '%s' "$input" | /usr/bin/jq -r '[
+JQ=$(command -v jq || echo /usr/bin/jq)
+if [ ! -x "$JQ" ]; then   # no jq (stock Windows / Git Bash): just the model name
+  printf '%s' "$input" | sed -n 's/.*"display_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1
+  exit 0
+fi
+printf '%s' "$input" | "$JQ" -r '[
     (.model.display_name // empty),
     (.rate_limits.five_hour.used_percentage // empty | "5h \(floor)%"),
     (.rate_limits.seven_day.used_percentage // empty | "week \(floor)%")

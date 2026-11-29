@@ -46,7 +46,8 @@ class Clock:
 class BridgeTest(unittest.TestCase):
     def setUp(self):
         for f in os.listdir(HOME):
-            os.remove(os.path.join(HOME, f))
+            if not f.startswith("bridge.log"):     # the bridge's open log can't be deleted on Windows
+                os.remove(os.path.join(HOME, f))
         self.clock = Clock(NOON)
         p = mock.patch.object(bridge.time, "time", self.clock)
         p.start(); self.addCleanup(p.stop)
@@ -362,7 +363,8 @@ class GagSoundTest(unittest.TestCase):
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b"\0\0" * 44100)
         self.cfg = os.path.join(self.dir, "sounds.json")
         self.write({"enabled": True, "volume": 0.4})
-        self.patches = [mock.patch.object(bridge, "SOUNDS_DIR", self.dir), mock.patch.object(bridge, "SOUNDS_FILE", self.cfg)]
+        self.patches = [mock.patch.object(bridge, "SOUNDS_DIR", self.dir), mock.patch.object(bridge, "SOUNDS_FILE", self.cfg),
+                        mock.patch.object(bridge, "IS_WIN", False)]   # these check timing via the afplay call
         for p in self.patches: p.start()
         self.timers = []
         self.patches.append(mock.patch.object(bridge.threading, "Timer", side_effect=lambda d, fn, args: self.timers.append((d, fn, args)) or mock.Mock()))
