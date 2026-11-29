@@ -38,7 +38,9 @@ This is for the plain **ESP32-S3-LCD-1.3** without the prism. It's a raised bloc
 looks up at you from the desk. The angle is `TILT` in the script, and 15–25° all look right.
 
 - **Inside:** the screen sits near the top. Below it there's a hollow for the USB-C plug, which goes into the
-  port on his bottom edge.
+  port on his bottom edge. The cable runs 40 mm straight down from the board before it meets the plinth and has
+  to bend. That's `CABLE_STRAIGHT` in the script, and the hollow is sized from it. For a stiffer or softer
+  cable, change it: each extra millimetre makes him about a millimetre taller. At 40 mm he's 81 mm tall.
 - **Cable:** it drops through his foot and runs out the back in a channel under the plinth, so he still sits flat.
 - **Plinth:** it reaches 20 mm behind him, so the lean can't tip him over.
 - **Files:** the model is a CadQuery script (`pip install cadquery`, Python 3.10–3.12). It writes these STLs and

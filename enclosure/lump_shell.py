@@ -43,7 +43,8 @@ FRONT = 2.2         # front wall; the window is cut through it
 RECESS = 1.0        # how deep the glass sits into the front wall
 COVER = 3.0         # back cover thickness
 LIP = 1.2           # the cover sits in a rebate this deep and this wide around the back opening
-PLUG_ROOM = 26.0    # hollow below the board for the USB-C plug's body and the cable's bend
+CABLE_STRAIGHT = 40.0   # how far the cable runs straight down from the board's bottom edge before it reaches the
+                        # plinth and has to start bending; set it to what your cable needs (the hollow is sized from it)
 FLOOR = 2.0
 PLINTH_W, PLINTH_H = 42.0, 8.0         # tall enough for the cable channel underneath, with a 2.5 mm roof
 PLINTH_FRONT, PLINTH_BACK = 4.0, 20.0   # how far the plinth reaches in front of and behind his foot
@@ -63,6 +64,10 @@ W = BX + 2 * WALL
 cav_d = STACK - RECESS                       # board cavity depth, front wall to cover
 D = FRONT + cav_d + COVER
 z0 = PLINTH_H                                # the body's foot, on top of the plinth
+t = math.radians(TILT)
+# the hollow below the board for the USB-C plug and the cable: the cable runs down the middle of the cavity, through
+# the floor, and on through the foot (which is longer there because he leans back) to the top of the plinth
+PLUG_ROOM = CABLE_STRAIGHT - FLOOR - (D - (FRONT + cav_d / 2)) * math.tan(t)
 board_z0 = z0 + FLOOR + PLUG_ROOM            # bottom edge of the board (before leaning)
 H_body = FLOOR + PLUG_ROOM + BZ + HEADROOM + TOP
 z_reb = board_z0 + BZ + HEADROOM + LIP       # top of the cover's rebate
@@ -70,7 +75,6 @@ block_z = z0 + FLOOR + BLOCK / 2             # height of the lower cover screws
 block_x = BX / 2 - BLOCK / 2                 # ... and how far out they sit
 board_zc = board_z0 + BZ / 2
 y_cover = D - COVER                          # inner face of the cover
-t = math.radians(TILT)
 FOOT = D * math.tan(t) + 2                   # extra body below the floor, trimmed flat after leaning
 y_foot = D - D / math.cos(t)                 # where his front edge meets the plinth after leaning
 slot_y = FRONT + cav_d / 2 - CABLE / 2       # front of the cable slot, in the upright body
